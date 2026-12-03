@@ -56,7 +56,7 @@ Content-Type: application/json
 {"action":"ensure_my_credential"}
 ```
 
-The first call creates a USER membership if none exists and issues a credential. Later calls report the existing active credential without returning its secret again. QBIT should surface the returned credential to the user once and avoid logging it. The QBIT client integration is a separate next step; the endpoint is already deployed.
+The first call creates a USER membership if none exists and issues a credential. Later calls report the existing active credential without returning its secret again. QBIT should surface the returned credential to the user once and avoid logging it. The QBIT web client now calls this endpoint after an authenticated account session. Newly issued credentials appear in a one-time QBIT dialog; existing active credentials are not reissued.
 
 ## Security notes
 
