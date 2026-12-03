@@ -94,7 +94,7 @@
   <div class="shell">
     <header>
       <div class="brand"><div class="mark">Q</div><div>QBIT <span>/ IDENTITY</span></div></div>
-      <div class="system"><span class="dot"></span><span>BACKEND DEPLOYED · KEY SETUP PENDING</span></div>
+      <div class="system"><span class="dot"></span><span>BACKEND CONNECTED · KEYS STORED IN SUPABASE</span></div>
     </header>
     <main>
       <div class="eyebrow">QBIT SECURITY SYSTEM</div>
@@ -115,7 +115,7 @@
           <div class="detail"><small>IDENTITY</small><strong id="identity">Not checked</strong></div>
           <div class="detail"><small>ASSIGNED ROLE</small><strong id="role">Not checked</strong></div>
           <div class="detail"><small>SIGNATURE</small><strong id="signature">Not checked</strong></div>
-          <div class="detail"><small>VERIFIER</small><strong id="verifier">Deployed · setup pending</strong></div>
+          <div class="detail"><small>VERIFIER</small><strong id="verifier">Supabase Vault</strong></div>
         </div>
       </section>
       <section class="card" style="margin-top:18px">
@@ -202,9 +202,9 @@
         } else {
           resultTitle.textContent = data.error === "UNTRUSTED_KEY" ? "VERIFIER SETUP INCOMPLETE" : "CREDENTIAL NOT VERIFIED";
           resultText.textContent = data.error === "UNTRUSTED_KEY"
-            ? "The signing public key has not been registered yet. No identity or role has been confirmed."
+            ? "The signing key has not been initialized by the QBIT OWNER account yet. No identity or role has been confirmed."
             : data.error === "BACKEND_NOT_CONFIGURED" || data.error === "SIGNING_KEY_NOT_CONFIGURED"
-              ? "The verifier is deployed, but its cryptographic signing keys are not configured yet."
+              ? "The verifier is deployed. Its signing keys are generated and stored inside Supabase when the QBIT OWNER session initializes Role Checker."
               : "The credential could not be authenticated, may be expired or revoked, or is not registered.";
           document.getElementById("identity").textContent = "Not verified";
           document.getElementById("role").textContent = "Unknown";
