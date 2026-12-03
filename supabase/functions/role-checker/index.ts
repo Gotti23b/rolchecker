@@ -216,6 +216,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === "assign_role") {
+      if (!["OWNER", "ADMIN"].includes(actorRole.role)) return json({ error: "INSUFFICIENT_ROLE" }, 403);
       const targetId = String(body.user_id ?? "");
       const role = String(body.role ?? "");
       const allowed = ["OWNER", "ADMIN", "DEVELOPER", "CONTRIBUTOR", "USER"];
@@ -249,6 +250,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === "issue_by_email") {
+      if (!["OWNER", "ADMIN"].includes(actorRole.role)) return json({ error: "INSUFFICIENT_ROLE" }, 403);
       const email = String(body.email ?? "").trim().toLowerCase();
       const role = String(body.role ?? "USER");
       if (!email || !email.includes("@")) return json({ error: "VALID_EMAIL_REQUIRED" }, 400);
@@ -290,6 +292,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === "issue") {
+      if (!["OWNER", "ADMIN"].includes(actorRole.role)) return json({ error: "INSUFFICIENT_ROLE" }, 403);
       const targetId = String(body.user_id ?? "");
       const role = String(body.role ?? "USER");
       if (!targetId) return json({ error: "USER_ID_REQUIRED" }, 400);
@@ -329,6 +332,7 @@ Deno.serve(async (req) => {
     const message = error instanceof Error ? error.message : "INTERNAL_ERROR";
     if (message === "SIGNING_KEY_NOT_CONFIGURED") return json({ error: message }, 503);
     if (message === "INVALID_ROLE") return json({ error: message }, 400);
+    if (message === "ACTIVE_CREDENTIAL_EXISTS") return json({ error: message }, 409);
     return json({ error: "INTERNAL_ERROR" }, 500);
   }
 });
