@@ -34,6 +34,7 @@ create table if not exists public.rolechecker_credentials (
 );
 create index if not exists rolechecker_credentials_user_idx on public.rolechecker_credentials(user_id, issued_at desc);
 create index if not exists rolechecker_credentials_status_idx on public.rolechecker_credentials(status, expires_at);
+create unique index if not exists rolechecker_one_active_credential_per_user on public.rolechecker_credentials(user_id) where status = 'active';
 create table if not exists public.rolechecker_audit_log (
   id bigint generated always as identity primary key,
   actor_user_id uuid references auth.users(id) on delete set null,
