@@ -55,6 +55,7 @@ grant all on public.rolechecker_memberships to service_role;
 grant all on public.rolechecker_signing_keys to service_role;
 grant all on public.rolechecker_credentials to service_role;
 grant all on public.rolechecker_audit_log to service_role;
+revoke all on sequence public.rolechecker_audit_log_id_seq from anon, authenticated;
 grant usage, select on sequence public.rolechecker_audit_log_id_seq to service_role;
 -- Initial OWNER bootstrap (the user UUID resolved from the confirmed QBIT Auth email).
 insert into public.rolechecker_memberships (user_id, role, status, created_by)
