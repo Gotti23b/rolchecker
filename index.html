@@ -245,6 +245,7 @@
         document.getElementById("admin-panel").hidden = false;
         document.getElementById("admin-role").textContent = data.membership.role;
         document.getElementById("admin-account").textContent = currentSession.user.email || "Signed in";
+        document.getElementById("issue-form").hidden = !["OWNER", "ADMIN"].includes(data.membership.role);
         const list = document.getElementById("credential-list");
         list.replaceChildren();
         if (!data.credentials.length) {
