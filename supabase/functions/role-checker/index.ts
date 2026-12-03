@@ -40,9 +40,6 @@ const publishableKeys = envJson("SUPABASE_PUBLISHABLE_KEYS");
 const publishableKey = publishableKeys?.default ?? Deno.env.get("SUPABASE_ANON_KEY");
 const secretKeys = envJson("SUPABASE_SECRET_KEYS");
 const serviceKey = secretKeys?.default ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-const privateJwk = envJson("ROLECHECKER_SIGNING_PRIVATE_JWK");
-const publicJwk = envJson("ROLECHECKER_SIGNING_PUBLIC_JWK");
-const kid = Deno.env.get("ROLECHECKER_SIGNING_KID") ?? "qbit-rolechecker-2026-01";
 
 const admin = projectUrl && serviceKey
   ? createClient(projectUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
@@ -65,24 +62,54 @@ async function membership(userId: string) {
   return data?.status === "active" ? data : null;
 }
 
-async function ensurePublicKey() {
-  if (!admin || !publicJwk || !kid) return false;
-  const { error } = await admin.from("rolechecker_signing_keys").upsert({
-    kid, algorithm: "EdDSA", public_jwk: publicJwk, status: "active",
-  }, { onConflict: "kid" });
-  return !error;
+async function activeSigningKey() {
+  const { data, error } = await admin!.from("rolechecker_signing_keys")
+    .select("kid,public_jwk").eq("status", "active")
+    .order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (error || !data) return null;
+  return data;
+}
+
+async function ensureSigningKey() {
+  const existing = await activeSigningKey();
+  if (existing) return true;
+
+  const pair = await crypto.subtle.generateKey(
+    { name: "Ed25519" }, true, ["sign", "verify"],
+  );
+  const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
+  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
+  const newKid = "qbit-rolechecker-" + crypto.randomUUID();
+
+  const { data, error } = await admin!.rpc("rolechecker_initialize_signing_key", {
+    p_kid: newKid,
+    p_public_jwk: publicJwk,
+    p_private_jwk: JSON.stringify(privateJwk),
+  });
+  if (error || !data) throw new Error("SIGNING_KEY_STORAGE_FAILED");
+  return true;
 }
 
 async function signCredential(payload: Record<string, unknown>) {
-  if (!privateJwk || !publicJwk) throw new Error("SIGNING_KEY_NOT_CONFIGURED");
+  const signingKey = await activeSigningKey();
+  if (!signingKey) throw new Error("SIGNING_KEY_NOT_CONFIGURED");
+
+  const { data: privateValue, error } = await admin!.rpc("rolechecker_get_signing_private_jwk");
+  if (error || typeof privateValue !== "string") {
+    throw new Error("SIGNING_KEY_NOT_CONFIGURED");
+  }
+  let privateJwk: JsonWebKey;
+  try { privateJwk = JSON.parse(privateValue); }
+  catch { throw new Error("SIGNING_KEY_NOT_CONFIGURED"); }
+
   const key = await crypto.subtle.importKey(
     "jwk", privateJwk, { name: "Ed25519" }, false, ["sign"],
   );
-  const header = encodeJson({ alg: "EdDSA", typ: "JWT", kid });
+  const header = encodeJson({ alg: "EdDSA", typ: "JWT", kid: signingKey.kid });
   const body = encodeJson(payload);
   const input = new TextEncoder().encode(header + "." + body);
   const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", key, input));
-  return header + "." + body + "." + b64url(signature);
+  return { token: header + "." + body + "." + b64url(signature), kid: signingKey.kid };
 }
 
 async function verifySignature(token: string, jwk: JsonWebKey) {
@@ -102,26 +129,25 @@ async function verifySignature(token: string, jwk: JsonWebKey) {
 async function issue(userId: string, role: string, issuerId: string | null) {
   const allowed = ["OWNER", "ADMIN", "DEVELOPER", "CONTRIBUTOR", "USER"];
   if (!allowed.includes(role)) throw new Error("INVALID_ROLE");
-  if (!await ensurePublicKey()) throw new Error("SIGNING_KEY_NOT_CONFIGURED");
-
   const now = Math.floor(Date.now() / 1000);
   const expires = now + 60 * 60 * 24 * 365;
   const jti = crypto.randomUUID();
-  const token = await signCredential({
+  const signed = await signCredential({
     iss: "https://rolchecker.qbit.uno",
     sub: userId, role, iat: now, exp: expires, jti,
   });
+  const token = signed.token;
   const tokenHash = await sha256(token);
 
   const { error } = await admin!.from("rolechecker_credentials").insert({
-    token_hash: tokenHash, user_id: userId, role, kid,
+    token_hash: tokenHash, user_id: userId, role, kid: signed.kid,
     issued_by: issuerId, expires_at: new Date(expires * 1000).toISOString(),
   });
   if (error) throw new Error("CREDENTIAL_STORE_FAILED");
 
   await admin!.from("rolechecker_audit_log").insert({
     actor_user_id: issuerId, target_user_id: userId, action: "credential_issued",
-    details: { role, kid, expires_at: new Date(expires * 1000).toISOString() },
+    details: { role, kid: signed.kid, expires_at: new Date(expires * 1000).toISOString() },
   });
   return { credential: token, role, expires_at: new Date(expires * 1000).toISOString() };
 }
@@ -194,6 +220,10 @@ Deno.serve(async (req) => {
       if (membershipError) return json({ error: "MEMBERSHIP_SETUP_FAILED" }, 500);
       const ownMembership = await membership(user.id);
       if (!ownMembership) return json({ error: "MEMBERSHIP_INACTIVE" }, 403);
+      if (ownMembership.role === "OWNER") {
+        try { await ensureSigningKey(); }
+        catch { return json({ error: "SIGNING_KEY_INITIALIZATION_FAILED" }, 503); }
+      }
       const { data: activeCredential } = await admin.from("rolechecker_credentials")
         .select("id,role,issued_at,expires_at").eq("user_id", user.id)
         .eq("status", "active").order("issued_at", { ascending: false }).limit(1).maybeSingle();
@@ -330,7 +360,7 @@ Deno.serve(async (req) => {
     return json({ error: "UNKNOWN_ACTION" }, 400);
   } catch (error) {
     const message = error instanceof Error ? error.message : "INTERNAL_ERROR";
-    if (message === "SIGNING_KEY_NOT_CONFIGURED") return json({ error: message }, 503);
+    if (message === "SIGNING_KEY_NOT_CONFIGURED" || message === "SIGNING_KEY_STORAGE_FAILED") return json({ error: message }, 503);
     if (message === "INVALID_ROLE") return json({ error: message }, 400);
     if (message === "ACTIVE_CREDENTIAL_EXISTS") return json({ error: message }, 409);
     return json({ error: "INTERNAL_ERROR" }, 500);
