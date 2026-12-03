@@ -22,20 +22,13 @@ Frontend for `rolchecker.qbit.uno`, backed by the existing QBIT Supabase project
 
 Role Checker uses separate tables in the same database and does not modify `qbit-api` or QBIT device tables.
 
-## Required one-time signing-key setup
+## Signing-key storage
 
-The function is deployed, but signing keys still need to be configured before issuing or verifying real credentials.
+The Ed25519 signing key pair is generated automatically inside the deployed `role-checker` Edge Function when the initial OWNER account first initializes Role Checker. The private JWK is sent directly to Supabase Vault through a restricted service-role RPC and is stored encrypted at rest. It is never returned to the browser, QBIT client, GitHub, or the user. The public JWK is stored in `rolechecker_signing_keys` for verification.
 
-1. Open `key-setup.html` locally or at `https://rolchecker.qbit.uno/key-setup.html`.
-2. Generate one Ed25519 key pair. The page generates it in the browser and does not transmit the private key.
-3. In Supabase Dashboard → QBIT → Edge Functions → Secrets, add these exact secrets:
-   - `ROLECHECKER_SIGNING_PRIVATE_JWK` = the generated private JWK JSON
-   - `ROLECHECKER_SIGNING_PUBLIC_JWK` = the generated public JWK JSON
-   - `ROLECHECKER_SIGNING_KID` = the generated key ID
-4. Save the secrets. Supabase makes updated secrets available to Edge Functions without a redeploy.
-5. Do not commit the private JWK to GitHub or paste it into chat. Keep a protected backup.
+The Vault RPC functions are executable only by `service_role`. The private secret is not readable through the public API. Supabase Vault encrypts secrets at rest and exposes decrypted values only through its protected view; access to that view must remain restricted. See the [Supabase Vault documentation](https://supabase.com/docs/guides/database/vault).
 
-Supabase's official secret setup guide: https://supabase.com/docs/guides/functions/secrets
+No manual key generation, copying, or dashboard secret entry is required.
 
 ## Admin portal
 
