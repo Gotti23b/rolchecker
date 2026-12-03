@@ -280,7 +280,7 @@ Deno.serve(async (req) => {
       if (roleError) return json({ error: "ROLE_ASSIGNMENT_FAILED" }, 500);
       await admin.from("rolechecker_credentials").update({
         status: "revoked", revoked_at: new Date().toISOString(), revoked_by: user.id,
-      }).eq("user_id", targetUser.id).eq("status", "active").neq("role", role);
+      }).eq("user_id", targetUser.id).eq("status", "active");
       const result = await issue(targetUser.id, role, user.id);
       await admin.from("rolechecker_audit_log").insert({
         actor_user_id: user.id, target_user_id: targetUser.id, action: "role_assigned",
